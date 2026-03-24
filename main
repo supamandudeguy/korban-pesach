@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Lamb Ninja Ultimate</title>
+<style>
+body { margin:0; overflow:hidden; background:black; cursor:none; }
+canvas { position:absolute; top:0; left:0; }
+#cursor { position:fixed; pointer-events:none; font-size:28px; transform:translate(-50%,-50%); }
+</style>
+</head>
+<body>
+
+<div id="cursor">🗡️</div>
+<canvas id="bg"></canvas>
+<canvas id="game"></canvas>
+
+<script>
+const bg = document.getElementById('bg');
+const bgCtx = bg.getContext('2d');
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const cursor = document.getElementById('cursor');
+
+let W,H;
+function resize(){
+  W = canvas.width = bg.width = innerWidth;
+  H = canvas.height = bg.height = innerHeight;
+}
+window.onresize = resize;
+resize();
+
+let mode = 'normal';
+let items = [];
+let missiles = [];
+let interceptors = [];
+
+let mouseX=0, mouseY=0, isDown=false;
+
+// ── BACKGROUND + ALTAR ──
+function drawBg(){
+  bgCtx.fillStyle = "#1a0a00";
+  bgCtx.fillRect(0,0,W,H);
+
+  // altar
+  const cx = W/2;
+  const y = H*0.8;
+
+  bgCtx.fillStyle="#5a2a0a";
+  bgCtx.fillRect(cx-150,y,300,50);
+
+  bgCtx.fillStyle="#7a3a12";
+  bgCtx.fillRect(cx-110,y-40,220,40);
+
+  // glow
+  let g = bgCtx.createRadialGradient(cx,y-40,10,cx,y-40,200);
+  g.addColorStop(0,"rgba(255,120,0,0.5)");
+  g.addColorStop(1,"transparent");
+  bgCtx.fillStyle=g;
+  bgCtx.fillRect(0,0,W,H);
+
+  // flames
+  for(let i=-2;i<=2;i++){
+    bgCtx.beginPath();
+    bgCtx.arc(cx+i*30,y-50,10+Math.random()*10,0,Math.PI*2);
+    bgCtx.fillStyle="orange";
+    bgCtx.fill();
+  }
+}
+
+// ── ITEMS ──
+const DEFS = [
+ {type:'normal', emoji:'🐑', weight:40},
+ {type:'bad', emoji:'🐐', weight:15},
+ {type:'divine', emoji:'✨🐑✨', weight:1}
+];
+
+function pick(){
+ let t = DEFS.reduce((s,d)=>s+d.weight,0);
+ let r = Math.random()*t;
+ for(let d of DEFS){
+   r-=d.weight;
+   if(r<=0) return d;
+ }
+ return DEFS[0];
+}
+
+class Item{
+ constructor(){
+   let d = pick();
+   this.d = d;
+   this.x = Math.random()*W;
+   this.y = H+50;
+   this.vy = -8-Math.random()*5;
+   this.vx = (Math.random()-0.5)*6;
+   this.size = 40;
+   this.alive=true;
+ }
+
+ update(){
+   this.x+=this.vx;
+   this.y+=this.vy;
+   this.vy+=0.25;
+
+   if(this.y>H+50) this.alive=false;
+ }
+
+ draw(){
+   ctx.font="40px serif";
+   ctx.textAlign="center";
+   ctx.fillText(this.d.emoji,this.x,this.y);
+ }
+}
+
+// ── MISSILES ──
+class Missile{
+ constructor(){
+   this.x=Math.random()*W;
+   this.y=-20;
+   this.vy=2+Math.random()*3;
+ }
+ update(){ this.y+=this.vy; }
+ draw(){
+   ctx.fillStyle="red";
+   ctx.beginPath();
+   ctx.arc(this.x,this.y,6,0,Math.PI*2);
+   ctx.fill();
+ }
+}
+
+// ── INPUT ──
+canvas.onmousemove = e=>{
+ mouseX=e.clientX; mouseY=e.clientY;
+ cursor.style.left=mouseX+"px";
+ cursor.style.top=mouseY+"px";
+};
+
+canvas.onmousedown = ()=> isDown=true;
+canvas.onmouseup = ()=> isDown=false;
+
+canvas.onclick = e=>{
+ if(mode==='defense'){
+   interceptors.push({
+     x:W/2,
+     y:H,
+     tx:e.clientX,
+     ty:e.clientY
+   });
+ }
+};
+
+// ── GAME FLOW ──
+function startDefense(){
+ mode='defense';
+ missiles=[];
+ interceptors=[];
+ setTimeout(()=>mode='normal',10000);
+}
+
+// ── LOOP ──
+function loop(){
+ drawBg();
+ ctx.clearRect(0,0,W,H);
+
+ if(mode==='normal'){
+
+   if(Math.random()<0.02) items.push(new Item());
+
+   items = items.filter(i=>{
+     i.update();
+     i.draw();
+
+     if(isDown){
+       if(Math.hypot(mouseX-i.x,mouseY-i.y)<40){
+         if(i.d.type==='bad'){
+           // do nothing
+         } else if(i.d.type==='divine'){
+           startDefense();
+         }
+         return false;
+       }
+     }
+
+     return i.alive;
+   });
+
+ }
+
+ else if(mode==='defense'){
+
+   if(Math.random()<0.05) missiles.push(new Missile());
+
+   missiles.forEach(m=>{
+     m.update();
+     m.draw();
+   });
+
+   interceptors.forEach(i=>{
+     i.y-=6;
+     ctx.fillStyle="cyan";
+     ctx.beginPath();
+     ctx.arc(i.x,i.y,4,0,Math.PI*2);
+     ctx.fill();
+   });
+
+   missiles = missiles.filter(m=>{
+     for(let i of interceptors){
+       if(Math.hypot(m.x-i.x,m.y-i.y)<12){
+         return false;
+       }
+     }
+     return m.y<H;
+   });
+
+ }
+
+ requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
